@@ -1,4 +1,4 @@
-{% if active_server is defined %}
+{% if active_server is defined and inventory_hostname != active_server %}
 {% if rke2_api_private_ip is defined %}
 server: https://{{ rke2_api_private_ip | ansible.utils.ipwrap }}:{{ rke2_api_private_port }}
 {% else %}
