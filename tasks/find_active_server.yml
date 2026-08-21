@@ -3,12 +3,25 @@
 - name: Populate services facts
   ansible.builtin.service_facts:
 
+# Every host derives active_server independently from the same inputs and takes
+# the FIRST running server in inventory order, so all hosts agree and the value
+# is stable across runs.
+#
+# The previous version had each running server delegate_facts its own name onto
+# every host in the cluster group. With more than one server up, all of them
+# wrote, and the winner was whichever delegated task happened to finish last —
+# effectively random per run. That was harmless while config.yaml.j2 emitted the
+# join `server:` line unconditionally, since the rendered file did not depend on
+# WHICH server was active. Now that the template skips that line for the active
+# server itself, an unstable active_server rewrites two of three server configs
+# on every replay, firing the config-changed handler and a pointless rolling
+# rke2-server restart.
 - name: Set the Active Server variable
   ansible.builtin.set_fact:
-    active_server: "{{ inventory_hostname }}"
-  delegate_facts: true
-  delegate_to: "{{ item }}"
-  with_items: "{{ groups[rke2_cluster_group_name] }}"
+    active_server: "{{ item }}"
+  loop: "{{ groups[rke2_servers_group_name] }}"
   when:
-    - inventory_hostname in groups[rke2_servers_group_name]
-    - ansible_facts.services["rke2-server.service"].state == "running"
+    - active_server is not defined
+    - ((hostvars[item] | default({})).get('services', {})
+       .get('rke2-server.service', {})
+       .get('state', '')) == 'running'
